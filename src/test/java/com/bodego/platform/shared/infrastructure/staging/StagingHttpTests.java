@@ -112,8 +112,25 @@ class StagingHttpTests {
                 .header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/products")).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
         mvc.perform(post("/health/ready")).andExpect(status().isForbidden());
+    }
+    @Test void swaggerLoadsPubliclyAndDocumentsJwtForProtectedOperations() throws Exception {
+        mvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/swagger-ui/index.html"));
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/swagger-initializer.js")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs/swagger-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("/v3/api-docs"));
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.servers[0].url").value("/"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
+                .andExpect(jsonPath("$.paths['/api/v1/products'].get.security[0].bearerAuth").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.security").doesNotExist());
     }
     @Test void runtimeCannotAlterSchemaHistoryOrSequencesButCanUseApplicationDml() throws Exception {
         try(var connection=source.getConnection();var sql=connection.createStatement()) {

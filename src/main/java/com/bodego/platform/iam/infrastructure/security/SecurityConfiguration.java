@@ -38,7 +38,8 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(a -> {
                     if(environment.acceptsProfiles(org.springframework.core.env.Profiles.of("staging")))
                         a.requestMatchers(HttpMethod.GET,"/health/live","/health/ready").permitAll();
-                    a.requestMatchers(HttpMethod.POST,"/api/v1/auth/login").permitAll()
+                    a.requestMatchers(HttpMethod.GET,"/swagger-ui/**","/swagger-ui.html","/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.POST,"/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/v1/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST,"/api/v1/iam/users").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,"/api/v1/iam/users","/api/v1/iam/users/{userId}").hasRole("ADMIN")

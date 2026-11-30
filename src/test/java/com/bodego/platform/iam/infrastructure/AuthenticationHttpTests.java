@@ -195,7 +195,6 @@ class AuthenticationHttpTests {
         mvc.perform(get("/api/v1/unmapped")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/unmapped").header("Authorization","Bearer "+token()))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Forbidden"));
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/auth/register").header("Authorization","Bearer "+token())).andExpect(status().isForbidden());
     }
     @Test void corsAllowsOnlyConfiguredOriginsAndHeaders() throws Exception {
