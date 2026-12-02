@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 class StagingHttpTests {
+    private static final String SWAGGER_ORIGIN = "https://bodego-platform-backend.onrender.com";
     @Container static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer("postgres:18.6")
             .withDatabaseName("bodego_staging_isolated");
     static final String KEY=Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32));
@@ -70,14 +71,17 @@ class StagingHttpTests {
                 com.bodego.platform.iam.domain.model.valueobjects.UserRole.ADMIN));
         var category=categories.saveAndFlush(new com.bodego.platform.catalog.domain.model.aggregates.Category(business.getId(),"Fixture",null));
         var product=products.saveAndFlush(new com.bodego.platform.catalog.domain.model.aggregates.Product(business.getId(),category.getId(),"Fixture",null,java.math.BigDecimal.ONE,0));
-        var login=mvc.perform(post("/api/v1/auth/login").header("Origin","https://front.example.invalid").contentType("application/json")
+        // MockMvc sees the internal HTTP request, as the application does behind Render.
+        var login=mvc.perform(post("/api/v1/auth/login").header("Origin",SWAGGER_ORIGIN).contentType("application/json")
                 .content("{\"email\":\"staging@example.invalid\",\"password\":\"Fixture-only-password\"}"))
-                .andExpect(status().isOk()).andReturn();
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin",SWAGGER_ORIGIN))
+                .andReturn();
         String token="Bearer "+com.jayway.jsonpath.JsonPath.read(login.getResponse().getContentAsString(),"$.accessToken");
-        mvc.perform(get("/api/v1/auth/me").header("Authorization",token)).andExpect(status().isOk())
+        mvc.perform(get("/api/v1/auth/me").header("Origin",SWAGGER_ORIGIN).header("Authorization",token))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin",SWAGGER_ORIGIN))
                 .andExpect(jsonPath("$.businessId").value(business.getId()))
                 .andExpect(jsonPath("$.role").value("ADMIN")).andExpect(jsonPath("$.passwordHash").doesNotExist());
-        var lotResult=mvc.perform(post("/api/v1/lots").header("Authorization",token).contentType("application/json")
+        var lotResult=mvc.perform(post("/api/v1/lots").header("Origin",SWAGGER_ORIGIN).header("Authorization",token).contentType("application/json")
                 .content("{\"businessId\":"+business.getId()+",\"productId\":"+product.getId()+",\"batchNumber\":\"Fixture\",\"quantity\":0}"))
                 .andExpect(status().isCreated()).andReturn();
         Number lot=com.jayway.jsonpath.JsonPath.read(lotResult.getResponse().getContentAsString(),"$.id");
@@ -103,14 +107,17 @@ class StagingHttpTests {
         assertEquals("false",environment.getProperty("spring.flyway.enabled"));
         assertEquals("validate",environment.getProperty("spring.jpa.hibernate.ddl-auto"));
     }
-    @Test void stagingCorsAllowsOnlyTheExplicitHttpsFrontend() throws Exception {
+    @Test void stagingCorsAllowsTheExplicitHttpsFrontendAndSwagger() throws Exception {
         mvc.perform(options("/api/v1/auth/login").header("Origin","https://front.example.invalid")
                 .header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","Content-Type"))
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin","https://front.example.invalid"))
                 .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+        mvc.perform(options("/api/v1/auth/login").header("Origin",SWAGGER_ORIGIN)
+                .header("Access-Control-Request-Method","POST").header("Access-Control-Request-Headers","Content-Type"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin",SWAGGER_ORIGIN));
         mvc.perform(options("/api/v1/auth/login").header("Origin","https://foreign.example.invalid")
                 .header("Access-Control-Request-Method","POST")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/products").header("Origin",SWAGGER_ORIGIN)).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
         mvc.perform(post("/health/ready")).andExpect(status().isForbidden());
     }
